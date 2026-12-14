@@ -3232,15 +3232,6 @@ function Report({ data, query, setQuery, stamp, slug }) {
   const loanCard = data.reportLayout === "loan-card";
   const printed = data.stampStyle === "sheet" ? sheetStamp() : stamp;
   const profileInfo = profileSections(data);
-  useEffect(() => {
-    if (!loanCard) return;
-    const patch = {};
-    if (data.selectedCustomerId && !query.customerId) patch.customerId = data.selectedCustomerId;
-    if (data.selectedLoanId && !query.loanId) patch.loanId = data.selectedLoanId;
-    if (!Object.hasOwn(query, "status")) patch.status = "All";
-    if (!Object.keys(patch).length) return;
-    setQuery((current) => ({ ...current, ...patch }));
-  }, [loanCard, data.selectedCustomerId, data.selectedLoanId, query.customerId, query.loanId, query.status, setQuery]);
   const [mandateDraft, setMandateDraft] = useState({ to: "", branch: "", loanNo: "", status: "" });
   useEffect(() => {
     if (data.filterStyle !== "mandate") return;
@@ -3808,7 +3799,7 @@ function Report({ data, query, setQuery, stamp, slug }) {
     <label key={key}>
       <span>{label}</span>
       <SheetbarNativeSelect
-        value={query[key] || (key === "loanId" ? data.selectedLoanId || "" : "")}
+        value={query[key] || (key === "loanId" ? data.selectedLoanId : key === "customerId" ? data.selectedCustomerId : "")}
         rows={rows}
         placeholder={placeholder}
         allowEmpty={allowEmpty}
@@ -3842,7 +3833,7 @@ function Report({ data, query, setQuery, stamp, slug }) {
           {filters.includes("position") && <label><span>Position</span><Select value={query.designationId || ""} onChange={set("designationId")}><option value="">All</option>{choices(data.designations)}</Select></label>}
           {filters.includes("product") && <label><span>Product</span><Select value={query.planId || ""} onChange={set("planId")}><option value="">All</option>{choices(data.plans)}</Select></label>}
           {filters.includes("customer") && <label><span>{labels.customer || "Customer Name"}</span><input value={query.customer || ""} onChange={set("customer")} /></label>}
-          {filters.includes("status") && (loanCard ? loanCardFilter("status", data.statuses, { label: labels.status || "Loan Status", placeholder: "All", allowEmpty: true }) : <label><span>{labels.status || "Status"}</span><Select value={query.status || ""} onChange={set("status")}><option value="">All</option>{choices(data.statuses)}</Select></label>)}
+          {filters.includes("status") && (loanCard ? loanCardFilter("status", data.statuses.filter(row => row.value !== "All"), { label: labels.status || "Loan Status", placeholder: "All", allowEmpty: true }) : <label><span>{labels.status || "Status"}</span><Select value={query.status || ""} onChange={set("status")}><option value="">All</option>{choices(data.statuses)}</Select></label>)}
           {filters.includes("customerId") && (loanCard ? loanCardFilter("customerId", data.customers, { label: "Customer ID", placeholder: "Select customer", allowEmpty: false }) : <label><span>Customer ID</span><Select value={query.customerId || ""} onChange={set("customerId")}><option value="">All</option>{choices(data.customers)}</Select></label>)}
           {filters.includes("purpose") && <label><span>Purpose</span><Select value={query.purpose || ""} onChange={set("purpose")}><option value="">All</option>{choices(data.purposes)}</Select></label>}
           {filters.includes("customerType") && <label><span>Customer Type</span><Select value={query.customerType || ""} onChange={set("customerType")}><option value="">All</option>{choices(data.customerTypes)}</Select></label>}
