@@ -97,7 +97,7 @@ export default function Screen({ slug, initial, problem = "" }) {
   const data = shownSlug === slug ? shown : initial;
 
   async function send(body) {
-    const { quiet, concurrent, workingLabel, ...payload } = body;
+    const { quiet, concurrent, deferRefresh, workingLabel, ...payload } = body;
     if (!concurrent) {
       if (busy.current) return;
       busy.current = true;
@@ -109,8 +109,11 @@ export default function Screen({ slug, initial, problem = "" }) {
       if (!quiet) setMessage(result.message || "Saved");
       if (!concurrent) {
         epoch.current += 1;
+        const requestEpoch = epoch.current;
         forgetJson(url);
+        if (deferRefresh) return result;
         loadJson(url).then((fresh) => {
+          if (requestEpoch !== epoch.current) return;
           setShownSlug(slug);
           setShown(fresh.screen);
         }).catch((err) => setError(err.message));
@@ -954,9 +957,17 @@ function ExtraPay({ data, send, setQuery, saveAction = "save", showTitle = true,
   }, [data.date]);
   const picked = (data.loans || []).find((row) => row.value === values.loanId);
   const emiCollect = values.paymentType === "Extra Paid";
-  const principal = picked ? Number(picked.principal) || 0 : null;
-  const interest = picked ? Number(picked.interest) || 0 : null;
-  const total = principal == null ? null : Math.round((principal + interest) * 100) / 100;
+  const useDues = emiCollect && Array.isArray(data.dueRows);
+  const due = useDues ? data.dueRows.find(row => row.id === picked?.value) : null;
+  const split = key => {
+    if (!picked) return null;
+    if (!useDues) return Number(picked[key]) || 0;
+    return due?.installments.reduce((sum, row) => sum + row[key], 0) ?? 0;
+  };
+  const principal = split("principal");
+  const interest = split("interest");
+  const total = !picked ? null : useDues ? due?.payable ?? 0 : Math.round((principal + interest) * 100) / 100;
+  const charges = total == null ? 0 : Math.round((total - principal - interest) * 100) / 100;
   const paid = Number(values.amount);
   const paidAmount = Number.isFinite(paid) ? paid : 0;
   const dueLeft = picked ? Number(picked.balances?.[values.paymentType]) || 0 : null;
@@ -974,6 +985,8 @@ function ExtraPay({ data, send, setQuery, saveAction = "save", showTitle = true,
             <label><span>Payment Type</span><Select value={values.paymentType} onChange={(event) => set("paymentType", event.target.value)}><option value="Extra Paid">Emi Collect</option><option>Late Fees</option><option>OverDue Interest</option></Select></label>
             {emiCollect && <label><span>Principal Amount</span><input readOnly value={money(principal)} /></label>}
             {emiCollect && <label><span>Interest Amount</span><input readOnly value={money(interest)} /></label>}
+            {useDues && charges > 0 && <label><span>Collection &amp; late charges</span><input readOnly value={money(charges)} /></label>}
+            {useDues && picked && !due && <p role="status">No EMI due on this date.{picked.nextDueDate && ` Next due on ${picked.nextDueDate}.`}</p>}
             {emiCollect && <label><span>Total Amount</span><input readOnly value={money(total)} /></label>}
             <label><span>Only Paid Amount</span><input type="number" value={values.amount || ""} onChange={(event) => set("amount", event.target.value)} /></label>
             <label><span>Remaining Amount</span><input readOnly value={money(left)} /></label>
@@ -989,6 +1002,7 @@ function ExtraPay({ data, send, setQuery, saveAction = "save", showTitle = true,
                 if (!values.loanId) return window.alert("Select a loan.");
                 if (!values.headId) return window.alert("Select an account head.");
                 if (!values.date || values.date !== data.date) return window.alert("Set the payment date, then submit.");
+                if (useDues && !due) return window.alert("No EMI is due on this date.");
                 if (!(Number(values.amount) > 0)) return window.alert("Enter the paid amount.");
                 if (!data.canSave) return window.alert("You cannot save this payment.");
                 const payload = emiCollect
@@ -1522,6 +1536,7 @@ function Loan({ screenSlug, data, send, setQuery, setMessage }) {
     const first = (form.guarantors || [])[0] || {};
     const saved = await send({
       quiet: true,
+      deferRefresh: true,
       action: "save",
       wizard: true,
       mode: form.mode,
@@ -2207,7 +2222,7 @@ function Loan({ screenSlug, data, send, setQuery, setMessage }) {
 
 function Collect({ data, setQuery, send }) {
   const [success, setSuccess] = useState("");
-  const extra = data.extraPay ? { ...data.extraPay, canSave: data.extraPay.canSave || data.canSave } : null;
+  const extra = data.extraPay ? { ...data.extraPay, dueRows: data.rows, canSave: data.extraPay.canSave || data.canSave } : null;
   const post = (body) => send({ ...body, quiet: true });
   return (
     <>
